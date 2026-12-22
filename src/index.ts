@@ -5,6 +5,7 @@ import { FundForRedPacket } from "./classes/FundForRedPacket";
 import { FundOnSolanaForRedPacket } from "./classes/FundOnSolanaForRedPacket";
 import { ZktlsSdk } from "./classes/ZktlsSdk";
 import { SUPPORTEDCHAINIDS, SUPPORTEDSOCIALPLATFORMS, SUPPORTEDSOLANACHAINIDS } from './config/constants'
+import { normalizeSocialIdentity } from './utils/normalizeIdentity'
 // import { testReSend, testReClaim, testReSenderWithdraw } from './classes/solana/test'
 
 export * from './index.d'
@@ -85,17 +86,11 @@ class PrimusFund {
           tokenInfo.tokenAddress = ethers.constants.AddressZero
         }
         const newFundRecipientInfos = recipientInfos.map(i => {
-          const formatSocialPlatform = i.socialPlatform.toLowerCase()
-          let formatUserIdentifier = i.userIdentifier
-
-          if (i.socialPlatform === "x" && i.userIdentifier.startsWith("@")) {
-            formatUserIdentifier = i.userIdentifier.slice(1);
-          }
-
+          const { socialPlatform, userIdentifier } = normalizeSocialIdentity(i.socialPlatform, i.userIdentifier)
           return {
             nftIds: i.nftIds ?? [],
-            socialPlatform: formatSocialPlatform,
-            userIdentifier: formatUserIdentifier,
+            socialPlatform,
+            userIdentifier,
             tokenAmount: i.tokenAmount
           }
         })
@@ -129,17 +124,11 @@ class PrimusFund {
           tokenInfo.tokenAddress = ethers.constants.AddressZero
         }
         const newFundRecipientInfos = recipientInfos.map(i => {
-          const formatSocialPlatform = i.socialPlatform.toLowerCase()
-          let formatUserIdentifier = i.userIdentifier
-
-          if (i.socialPlatform === "x" && i.userIdentifier.startsWith("@")) {
-            formatUserIdentifier = i.userIdentifier.slice(1);
-          }
-
+          const { socialPlatform, userIdentifier } = normalizeSocialIdentity(i.socialPlatform, i.userIdentifier)
           return {
             nftIds: i.nftIds ?? [],
-            socialPlatform: formatSocialPlatform,
-            userIdentifier: formatUserIdentifier,
+            socialPlatform,
+            userIdentifier,
             tokenAmount: i.tokenAmount
           }
         })
@@ -170,17 +159,11 @@ class PrimusFund {
           tokenInfo.tokenAddress = ethers.constants.AddressZero
         }
         const newFundRecipientInfos = recipientInfos.map(i => {
-          const formatSocialPlatform = i.socialPlatform.toLowerCase()
-          let formatUserIdentifier = i.userIdentifier
-
-          if (i.socialPlatform === "x" && i.userIdentifier.startsWith("@")) {
-            formatUserIdentifier = i.userIdentifier.slice(1);
-          }
-
+          const { socialPlatform, userIdentifier } = normalizeSocialIdentity(i.socialPlatform, i.userIdentifier)
           return {
             nftIds: i.nftIds ?? [],
-            socialPlatform: formatSocialPlatform,
-            userIdentifier: formatUserIdentifier,
+            socialPlatform,
+            userIdentifier,
             tokenAmount: i.tokenAmount
           }
         })
@@ -201,13 +184,10 @@ class PrimusFund {
         if (!recipients || recipients.length === 0) {
           return reject('recipients is empty')
         }
-        const newRecipients = recipients.map(i => {
-          i.socialPlatform = i.socialPlatform.toLowerCase()
-          if (i.socialPlatform === "x" && i.userIdentifier.startsWith("@")) {
-            i.userIdentifier = i.userIdentifier.slice(1);
-          }
-          return i
-        })
+        const newRecipients = recipients.map(i => ({
+          ...i,
+          ...normalizeSocialIdentity(i.socialPlatform, i.userIdentifier)
+        }))
         const result = await this._fund?.refund(newRecipients);
         return resolve(result);
 
@@ -222,11 +202,11 @@ class PrimusFund {
   async attest(attestParams: AttestParams, signFn: (signParams: string) => Promise<string>, backUrl?: string): Promise<Attestation | undefined> {
     return new Promise(async (resolve, reject) => {
       try {
-        const { socialPlatform } = attestParams
-        const lcSocialPlatform = socialPlatform.toLowerCase()
+        const { socialPlatform, userIdentifier } = normalizeSocialIdentity(attestParams.socialPlatform, attestParams.userIdentifier)
         const attestation = await this._zkTlsSdk?.attest({
           ...attestParams,
-          socialPlatform: lcSocialPlatform
+          socialPlatform,
+          userIdentifier
         }, signFn, backUrl);
         return resolve(attestation)
       } catch (error) {
@@ -248,12 +228,10 @@ class PrimusFund {
       const attestations: Attestation[] = [];
 
       for (let i = 0; i < claimParamList.length; i++) {
-        socialPlatforms[i] = claimParamList[i].socialPlatform.toLowerCase();
+        const { socialPlatform, userIdentifier } = normalizeSocialIdentity(claimParamList[i].socialPlatform, claimParamList[i].userIdentifier);
+        socialPlatforms[i] = socialPlatform;
         attestations[i] = claimParamList[i].attestation;
-        userIdentifiers[i] = claimParamList[i].userIdentifier;
-        if (socialPlatforms[i] === "x" && userIdentifiers[i].startsWith("@")) {
-          claimParamList[i].userIdentifier = claimParamList[i].userIdentifier.slice(1);
-        }
+        userIdentifiers[i] = userIdentifier;
       }
 
       if (socialPlatforms.length !== userIdentifiers.length || socialPlatforms.length !== attestations.length) {
@@ -275,16 +253,10 @@ class PrimusFund {
     });
   }
   _formatGetFundRecordsParams(queryList: RecipientBaseInfo[]) {
-    const socialPlatforms: string[] = [];
-    const userIdentifiers: string[] = [];
-    for (let i = 0; i < queryList.length; i++) {
-      socialPlatforms[i] = queryList[i].socialPlatform.toLowerCase();
-      userIdentifiers[i] = queryList[i].userIdentifier;
-      if (socialPlatforms[i] === "x" && userIdentifiers[i].startsWith("@")) {
-        queryList[i].userIdentifier = queryList[i].userIdentifier.slice(1);
-      }
-    }
-    return queryList
+    return queryList.map(i => ({
+      ...i,
+      ...normalizeSocialIdentity(i.socialPlatform, i.userIdentifier)
+    }))
   }
   async getFundRecords(getFundRecordsParams: RecipientBaseInfo) {
     let queryList = Array.isArray(getFundRecordsParams) ? getFundRecordsParams : [getFundRecordsParams];
