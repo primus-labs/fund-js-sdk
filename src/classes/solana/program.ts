@@ -12,17 +12,7 @@ export const getProgram = (idl: any, anchorProvider: any) => {
   return new Program(idl as unknown as Idl, anchorProvider);
 }
 
-export const toTokenAmount = (amount: number | string, decimals: number) => {
-
-  const [integerPart, fractionalPart = ""] = String(amount).split(".");
-
-  const fractionalPadded = fractionalPart.padEnd(decimals, "0").slice(0, decimals);
-  const raw = integerPart + fractionalPadded;
-
-  const cleaned = raw.replace(/^0+/, "") || "0";
-
-  return new BN(cleaned);
-}
+export { toTokenAmount } from "./tokenAmount";
 export const fromTokenAmount = (amount: number | string, decimals: number) => {
 
   const bn = new BN(amount);
@@ -72,9 +62,7 @@ export async function getTokenDecimals(mintAddress: string, connection: Connecti
     const mintInfo = await getMint(connection, mintPubkey);
     return mintInfo.decimals;
   }
-
-
-
+  throw new Error(`Unknown token program for mint ${mintAddress}: ${tokenProgramType}`);
 }
 
 export const hexToUint8Array = (hex: string) => {
@@ -124,7 +112,7 @@ export async function decodeReSendEvent(eventData: string) {
   class CheckParams {
     check_type: any;
     params: any;
-    constructor(fields) {
+    constructor(fields: any) {
       this.check_type = fields.check_type;
       this.params = fields.params;
     }
@@ -140,7 +128,7 @@ export async function decodeReSendEvent(eventData: string) {
     timestamp: any;
     check_params: CheckParams;
     empty_ratio: any;
-    constructor(fields) {
+    constructor(fields: any) {
       this.id = fields.id;
       this.re_sender = fields.re_sender;
       this.token_type = fields.token_type;

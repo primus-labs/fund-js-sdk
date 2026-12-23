@@ -27,6 +27,7 @@
     "build": "rm -rf dist && tsup src/index.ts --format esm,cjs --dts"
   },
   "devDependencies": {
+    "@types/bn.js": "^5.2.0",
     "@types/jest": "^29.5.12",
     "@types/node": "^20.12.7",
     "@typescript-eslint/eslint-plugin": "^7.7.0",
@@ -60,6 +61,7 @@
     "@solana/spl-token": "^0.4.13",
     "@solana/web3.js": "^1.98.4",
     "axios": "^1.8.1",
+    "bn.js": "^5.2.1",
     "borsh": "^0.7.0",
     "ethers": "^5.7.2",
     "keccak256": "^1.0.6",
