@@ -15,6 +15,10 @@ class FundOnSolanaForRedPacket {
   async init(provider: any, chainId: string) {
     return new Promise(async (resolve, reject) => {
       try {
+        const providerChainId = await provider.connection.getGenesisHash();
+        if (providerChainId !== chainId) {
+          return reject(`Please connect to the chain with ID ${chainId} first.`)
+        }
         this.fundContract = getProgram(redPacketIdl, provider);
 
         this.provider = provider;
@@ -36,7 +40,7 @@ class FundOnSolanaForRedPacket {
           // amountOnChain = new BN(sendParam.amount).mul(new BN(LAMPORTS_PER_SOL))
           amountOnChain = toTokenAmount(sendParam.amount, decimals)
         } else if (tokenInfo.tokenType === 0) {
-          decimals = await getTokenDecimals(tokenInfo.tokenAddress, this.provider.connection)
+          decimals = await getTokenDecimals(tokenInfo.tokenAddress, this.provider.connection) as number
           amountOnChain = toTokenAmount(sendParam.amount, decimals)
           formatTokenInfo.tokenAddress = new PublicKey(tokenInfo.tokenAddress)
         }
@@ -66,7 +70,7 @@ class FundOnSolanaForRedPacket {
       try {
         const zktlsProgram = getProgram(zktlsIdl, this.provider);
         const attObj = formatAttestation(attestation)
-        let formatReId = hexToUint8Array(redPacketId);
+        let formatReId = hexToUint8Array(redPacketId as any);
         const result = await reClaim({
           redEnvelopeProgram: this.fundContract, userKey: this.provider.publicKey, provider: this.provider, zktlsProgram: zktlsProgram
           , reId: formatReId, attObj, walletName
@@ -81,7 +85,7 @@ class FundOnSolanaForRedPacket {
   async withdraw(redPacketId: RedPacketId) {
     return new Promise(async (resolve, reject) => {
       try {
-        let formatReId = hexToUint8Array(redPacketId);
+        let formatReId = hexToUint8Array(redPacketId as any);
         const result = await reSenderWithdraw({
           redEnvelopeProgram: this.fundContract,
           userKey: this.provider.publicKey,
@@ -99,7 +103,7 @@ class FundOnSolanaForRedPacket {
   async getRedPacketInfo(redPacketId: RedPacketId) {
     return new Promise(async (resolve, reject) => {
       try {
-        let formatReId = hexToUint8Array(redPacketId);
+        let formatReId = hexToUint8Array(redPacketId as any);
         const result = await getREInfo({ redEnvelopeProgram: this.fundContract, reId: formatReId });
         const redpacketInfo = { ...result, id: redPacketId }
         return resolve(redpacketInfo)
