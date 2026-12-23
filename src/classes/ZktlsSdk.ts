@@ -54,6 +54,7 @@ class ZktlsSdk {
       // if (!this.zkTlsSdk?.padoExtensionVersion) {
       //     return reject(`Uninitialized!`)
       // } // TODO
+      try {
       console.log('this.zkTlsSdk', this.zkTlsSdk)
       const { socialPlatform, userIdentifier, address } = attestParams
 
@@ -70,7 +71,7 @@ class ZktlsSdk {
         [
           {
             field,
-            op: 'STREQ',
+            op: 'STREQ' as any,
             value: userIdentifier,
           },
         ],
@@ -81,7 +82,6 @@ class ZktlsSdk {
       if (!signature) {
         return reject(`appSignature is empty!`)
       }
-      try {
         const formatAttestParams = {
           attRequest: {
             ...JSON.parse(signParams),
@@ -105,6 +105,7 @@ class ZktlsSdk {
       // if (!this.zkTlsSdk?.padoExtensionVersion) {
       //     return reject(`Uninitialized!`)
       // } // TODO
+      try {
       console.log('this.zkTlsSdk', this.zkTlsSdk)
       const attRequest = this.zkTlsSdk.generateRequestParams(
         templateId,
@@ -126,7 +127,6 @@ class ZktlsSdk {
       if (!signature) {
         return reject(`appSignature is empty!`)
       }
-      try {
         const formatAttestParams = {
           attRequest: {
             ...JSON.parse(signParams),
