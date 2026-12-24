@@ -45,18 +45,34 @@ class Erc20Contract {
         console.log('allowance:', formatAllowance)
         if (allowance.lt(formatApproveAmount)) {
           // USDT-style tokens revert on non-zero -> non-zero approve;
-          // clear any partial allowance first.
+          // clear any partial allowance first. Forward otherParams
+          // (e.g. the gasPrice callers set on BSC) to the reset approve
+          // as well, not just the final one.
           if (!allowance.isZero()) {
-            const resetTx = await this.contractInstance.approve(spenderAddress, 0);
+            let resetParams: any[] = [spenderAddress, 0]
+            if (otherParams) {
+              resetParams.push(otherParams)
+            }
+            const resetTx = await this.contractInstance.approve(...resetParams);
             await resetTx.wait();
           }
-          let params = [spenderAddress, formatApproveAmount]
+          let params: any[] = [spenderAddress, formatApproveAmount]
           if (otherParams) {
             params.push(otherParams)
           }
           const tx = await this.contractInstance.approve(...params);
           // Wait for the transaction to be mined
           await tx.wait();
+          // Some tokens return false instead of reverting on a failed
+          // approve, so a mined tx does not prove the allowance was set.
+          // Verify it before reporting success; otherwise the following
+          // fund/transferFrom fails with a misleading error.
+          const newAllowance = await this.allowance(userAddress, spenderAddress);
+          if (newAllowance.lt(formatApproveAmount)) {
+            throw new Error(
+              `Approve did not take effect: allowance is ${newAllowance.toString()}, expected at least ${formatApproveAmount.toString()}`
+            );
+          }
           console.log(`Approved: ${approveAmount.toString()}`);
         } else {
             console.log(`Already approved`);
