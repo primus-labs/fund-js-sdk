@@ -1,5 +1,5 @@
 import { ethers } from 'ethers';
-import { Attestation, ClaimParam, FundParam, RecipientBaseInfo, AttestParams, RefundParam, FundForRedPacketParam, RedPacketId, AttestCommonParams, FundERC20ForRedPacketParam, FundOnSolanaForRedPacketParam } from './index.d'
+import { Attestation, ClaimParam, FundParam, RecipientBaseInfo, AttestParams, RefundParam, FundForRedPacketParam, RedPacketId, AttestCommonParams, FundERC20ForRedPacketParam, FundOnSolanaForRedPacketParam, ERC20TokenInfo } from './index.d'
 import { Fund } from "./classes/Fund";
 import { FundForRedPacket } from "./classes/FundForRedPacket";
 import { FundOnSolanaForRedPacket } from "./classes/FundOnSolanaForRedPacket";
@@ -78,7 +78,7 @@ class PrimusFund {
         if (!recipientInfos || recipientInfos.length === 0) {
           return reject('recipientInfos is empty')
         }
-        const hasUnsupportedSocialPlatforms = recipientInfos.some(i => !this.supportedSocialPlatforms.includes(i.socialPlatform.toLowerCase()));
+        const hasUnsupportedSocialPlatforms = recipientInfos.some(i => !this.supportedSocialPlatforms.includes((i.socialPlatform ?? '').trim().replace(/\s+/g, ' ').toLowerCase()));
         if (hasUnsupportedSocialPlatforms) {
           return reject('socialPlatform is not supported')
         }
@@ -116,7 +116,7 @@ class PrimusFund {
         if (!recipientInfos || recipientInfos.length === 0) {
           return reject('recipientInfos is empty')
         }
-        const hasUnsupportedSocialPlatforms = recipientInfos.some(i => !this.supportedSocialPlatforms.includes(i.socialPlatform.toLowerCase()));
+        const hasUnsupportedSocialPlatforms = recipientInfos.some(i => !this.supportedSocialPlatforms.includes((i.socialPlatform ?? '').trim().replace(/\s+/g, ' ').toLowerCase()));
         if (hasUnsupportedSocialPlatforms) {
           return reject('socialPlatform is not supported')
         }
@@ -133,7 +133,7 @@ class PrimusFund {
           }
         })
 
-        const result = await this._fund?.approve(tokenInfo, newFundRecipientInfos);
+        const result = await this._fund?.approve(tokenInfo as ERC20TokenInfo, newFundRecipientInfos);
         return resolve(result);
 
       } catch (error) {
@@ -151,7 +151,7 @@ class PrimusFund {
         if (!recipientInfos || recipientInfos.length === 0) {
           return reject('recipientInfos is empty')
         }
-        const hasUnsupportedSocialPlatforms = recipientInfos.some(i => !this.supportedSocialPlatforms.includes(i.socialPlatform.toLowerCase()));
+        const hasUnsupportedSocialPlatforms = recipientInfos.some(i => !this.supportedSocialPlatforms.includes((i.socialPlatform ?? '').trim().replace(/\s+/g, ' ').toLowerCase()));
         if (hasUnsupportedSocialPlatforms) {
           return reject('socialPlatform is not supported')
         }
@@ -227,17 +227,17 @@ class PrimusFund {
       const userIdentifiers: string[] = [];
       const attestations: Attestation[] = [];
 
-      for (let i = 0; i < claimParamList.length; i++) {
-        const { socialPlatform, userIdentifier } = normalizeSocialIdentity(claimParamList[i].socialPlatform, claimParamList[i].userIdentifier);
-        socialPlatforms[i] = socialPlatform;
-        attestations[i] = claimParamList[i].attestation;
-        userIdentifiers[i] = userIdentifier;
-      }
-
-      if (socialPlatforms.length !== userIdentifiers.length || socialPlatforms.length !== attestations.length) {
-        return reject(`claimParams is wrong`)
-      }
       try {
+        for (let i = 0; i < claimParamList.length; i++) {
+          const { socialPlatform, userIdentifier } = normalizeSocialIdentity(claimParamList[i].socialPlatform, claimParamList[i].userIdentifier);
+          socialPlatforms[i] = socialPlatform;
+          attestations[i] = claimParamList[i].attestation;
+          userIdentifiers[i] = userIdentifier;
+        }
+
+        if (socialPlatforms.length !== userIdentifiers.length || socialPlatforms.length !== attestations.length) {
+          return reject(`claimParams is wrong`)
+        }
         if (socialPlatforms.length === 1) {
           // const fundIndex = claimParamList[0].fundIndex
           const result = await this._fund?.claimBySource(socialPlatforms[0], userIdentifiers[0], attestations[0]);
@@ -271,8 +271,8 @@ class PrimusFund {
       if (socialPlatformList.length !== userIdentifierList.length) {
         return reject(`getFundRecordsParams is wrong`)
       }
-      queryList = this._formatGetFundRecordsParams(queryList)
       try {
+        queryList = this._formatGetFundRecordsParams(queryList)
         const result = await this._fund?.getTipRecords(queryList);
         resolve(result);
       } catch (error) {
@@ -295,8 +295,8 @@ class PrimusFund {
       if (socialPlatformList.length !== userIdentifierList.length) {
         return reject(`getFundRecordsParams is wrong`)
       }
-      queryList = this._formatGetFundRecordsParams(queryList)
       try {
+        queryList = this._formatGetFundRecordsParams(queryList)
         const result = await this._fund?.getTipRecordsNativeAmount(queryList);
         resolve(result);
       } catch (error) {
@@ -319,8 +319,8 @@ class PrimusFund {
       if (socialPlatformList.length !== userIdentifierList.length) {
         return reject(`getFundRecordsParams is wrong`)
       }
-      queryList = this._formatGetFundRecordsParams(queryList)
       try {
+        queryList = this._formatGetFundRecordsParams(queryList)
         const result = await this._fund?.getTipRecordsLength(queryList);
         resolve(result);
       } catch (error) {
@@ -343,8 +343,8 @@ class PrimusFund {
       if (socialPlatformList.length !== userIdentifierList.length) {
         return reject(`getFundRecordsParams is wrong`)
       }
-      queryList = this._formatGetFundRecordsParams(queryList)
       try {
+        queryList = this._formatGetFundRecordsParams(queryList)
         const result = await this._fund?.getTipRecordsPaginated(queryList, pageNum, pageSize);
         resolve(result);
       } catch (error) {
@@ -448,7 +448,7 @@ class PrimusFund {
     return new Promise(async (resolve, reject) => {
       try {
         let formatAttestation = { ...attestation, responseResolve: attestation.reponseResolve }
-        delete formatAttestation.reponseResolve
+        delete (formatAttestation as Partial<Attestation>).reponseResolve
         const result = await this._fundOnSolanaForRedPacket?.claim(redPacketId, formatAttestation, walletName);
         return resolve(result)
       } catch (error) {
