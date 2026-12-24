@@ -15,6 +15,14 @@ class FundOnSolanaForRedPacket {
   async init(provider: any, chainId: string) {
     return new Promise(async (resolve, reject) => {
       try {
+        // Clear any previous init first: if this init then fails (e.g.
+        // wrong cluster), later calls must not silently keep using the
+        // stale provider/program from the earlier cluster.
+        this.fundContract = undefined;
+        this.provider = undefined;
+        if (typeof provider?.connection?.getGenesisHash !== 'function') {
+          return reject('provider.connection.getGenesisHash is required to verify the Solana cluster')
+        }
         const providerChainId = await provider.connection.getGenesisHash();
         if (providerChainId !== chainId) {
           return reject(`Please connect to the chain with ID ${chainId} first.`)
