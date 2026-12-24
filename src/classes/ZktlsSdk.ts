@@ -54,10 +54,24 @@ class ZktlsSdk {
       // if (!this.zkTlsSdk?.padoExtensionVersion) {
       //     return reject(`Uninitialized!`)
       // } // TODO
+      try {
       console.log('this.zkTlsSdk', this.zkTlsSdk)
       const { socialPlatform, userIdentifier, address } = attestParams
 
-      const { id: templateId, field } = DATASOURCETEMPLATESMAP[socialPlatform]
+      // Own-property lookup: inherited keys such as "constructor" or
+      // "__proto__" would otherwise destructure to an undefined
+      // templateId/field and only fail obscurely inside the zkTLS SDK
+      // (after prompting the user to sign).
+      const template = Object.prototype.hasOwnProperty.call(
+        DATASOURCETEMPLATESMAP,
+        socialPlatform
+      )
+        ? DATASOURCETEMPLATESMAP[socialPlatform]
+        : undefined;
+      if (!template) {
+        return reject(`socialPlatform is not supported: ${socialPlatform}`);
+      }
+      const { id: templateId, field } = template
       const attRequest = this.zkTlsSdk.generateRequestParams(
         templateId,
         address
@@ -70,7 +84,7 @@ class ZktlsSdk {
         [
           {
             field,
-            op: 'STREQ',
+            op: 'STREQ' as any,
             value: userIdentifier,
           },
         ],
@@ -81,7 +95,6 @@ class ZktlsSdk {
       if (!signature) {
         return reject(`appSignature is empty!`)
       }
-      try {
         const formatAttestParams = {
           attRequest: {
             ...JSON.parse(signParams),
@@ -105,6 +118,7 @@ class ZktlsSdk {
       // if (!this.zkTlsSdk?.padoExtensionVersion) {
       //     return reject(`Uninitialized!`)
       // } // TODO
+      try {
       console.log('this.zkTlsSdk', this.zkTlsSdk)
       const attRequest = this.zkTlsSdk.generateRequestParams(
         templateId,
@@ -126,7 +140,6 @@ class ZktlsSdk {
       if (!signature) {
         return reject(`appSignature is empty!`)
       }
-      try {
         const formatAttestParams = {
           attRequest: {
             ...JSON.parse(signParams),
