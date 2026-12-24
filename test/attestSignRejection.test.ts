@@ -67,3 +67,82 @@ describe("attest signFn rejection", () => {
     await expect(settledWithin(p)).resolves.toBe("rejected");
   });
 });
+
+describe("attest/attestCommon edge cases", () => {
+  it.each(["constructor", "toString", "__proto__", "hasOwnProperty"])(
+    "attest rejects inherited-object-key platform %s without prompting to sign",
+    async (socialPlatform) => {
+      const sdk = makeSdk();
+      const signFn = jest.fn(async () => "sig");
+      const p = sdk.attest(
+        { socialPlatform, userIdentifier: "alice", address: "0xabc" } as any,
+        signFn
+      );
+      await expect(settledWithin(p)).resolves.toBe("rejected");
+      await expect(p).rejects.toContain("not supported");
+      expect(signFn).not.toHaveBeenCalled();
+    }
+  );
+
+  it("attest rejects when signFn throws synchronously", async () => {
+    const sdk = makeSdk();
+    const p = sdk.attest(
+      { socialPlatform: "x", userIdentifier: "alice", address: "0xabc" } as any,
+      (() => {
+        throw new Error("sync sign failure");
+      }) as any
+    );
+    await expect(settledWithin(p)).resolves.toBe("rejected");
+    await expect(p).rejects.toThrow("sync sign failure");
+  });
+
+  it("attest rejects with the original non-Error rejection value", async () => {
+    const sdk = makeSdk();
+    const p = sdk.attest(
+      { socialPlatform: "x", userIdentifier: "alice", address: "0xabc" } as any,
+      async () => {
+        // Wallets commonly reject with plain objects/strings, not Errors.
+        throw { code: 4001, message: "user rejected" };
+      }
+    );
+    await expect(settledWithin(p)).resolves.toBe("rejected");
+    await expect(p).rejects.toEqual({ code: 4001, message: "user rejected" });
+  });
+
+  it("attest rejects instead of hanging when signFn is missing", async () => {
+    const sdk = makeSdk();
+    const p = sdk.attest(
+      { socialPlatform: "x", userIdentifier: "alice", address: "0xabc" } as any,
+      undefined as any
+    );
+    await expect(settledWithin(p)).resolves.toBe("rejected");
+  });
+
+  it("attest rejects when startAttestation rejects", async () => {
+    const sdk = makeSdk();
+    (sdk as any).zkTlsSdk.startAttestation = jest.fn(async () => {
+      throw new Error("attestation failed");
+    });
+    const p = sdk.attest(
+      { socialPlatform: "x", userIdentifier: "alice", address: "0xabc" } as any,
+      async () => "sig"
+    );
+    await expect(settledWithin(p)).resolves.toBe("rejected");
+    await expect(p).rejects.toThrow("attestation failed");
+  });
+
+  it("attestCommon rejects instead of hanging when signFn is missing", async () => {
+    const sdk = makeSdk();
+    const p = sdk.attestCommon({
+      templateId: "t",
+      address: "0xabc",
+    } as any);
+    await expect(settledWithin(p)).resolves.toBe("rejected");
+  });
+
+  it("attestCommon rejects instead of hanging on null params", async () => {
+    const sdk = makeSdk();
+    const p = sdk.attestCommon(null as any);
+    await expect(settledWithin(p)).resolves.toBe("rejected");
+  });
+});

@@ -58,7 +58,20 @@ class ZktlsSdk {
       console.log('this.zkTlsSdk', this.zkTlsSdk)
       const { socialPlatform, userIdentifier, address } = attestParams
 
-      const { id: templateId, field } = DATASOURCETEMPLATESMAP[socialPlatform]
+      // Own-property lookup: inherited keys such as "constructor" or
+      // "__proto__" would otherwise destructure to an undefined
+      // templateId/field and only fail obscurely inside the zkTLS SDK
+      // (after prompting the user to sign).
+      const template = Object.prototype.hasOwnProperty.call(
+        DATASOURCETEMPLATESMAP,
+        socialPlatform
+      )
+        ? DATASOURCETEMPLATESMAP[socialPlatform]
+        : undefined;
+      if (!template) {
+        return reject(`socialPlatform is not supported: ${socialPlatform}`);
+      }
+      const { id: templateId, field } = template
       const attRequest = this.zkTlsSdk.generateRequestParams(
         templateId,
         address
