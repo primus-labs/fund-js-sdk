@@ -43,7 +43,13 @@ class Erc20Contract {
         const formatApproveAmount = parseUnits(approveAmount.toString(), decimals)
         const formatAllowance = formatUnits(allowance.toString(), decimals)
         console.log('allowance:', formatAllowance)
-        if (allowance.lt(formatApproveAmount)) {    
+        if (allowance.lt(formatApproveAmount)) {
+          // USDT-style tokens revert on non-zero -> non-zero approve;
+          // clear any partial allowance first.
+          if (!allowance.isZero()) {
+            const resetTx = await this.contractInstance.approve(spenderAddress, 0);
+            await resetTx.wait();
+          }
           let params = [spenderAddress, formatApproveAmount]
           if (otherParams) {
             params.push(otherParams)
