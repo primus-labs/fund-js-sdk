@@ -1,6 +1,6 @@
 import { ethers } from 'ethers';
 
-import { FundForRedPacket_CONTRACTS } from "../config/constants";
+import { FundForRedPacket_CONTRACTS, SUPPORTEDSOCIALPLATFORMS } from "../config/constants";
 import { Attestation, TokenInfo, SendForRedPacketParam, RedPacketId, ERC20TokenInfo, ApproveParams } from '../index.d';
 import Contract from './Contract';
 import Erc20Contract from './Erc20Contract';
@@ -8,10 +8,65 @@ import abiJson from '../config/abiForRedPacket.json';
 
 const { parseUnits } = ethers.utils;
 
+/**
+ * The red-envelope contract stores `checkParams` at send time without
+ * validating it, and only `abi.decode`s it as `(uint32, string)` when a
+ * user claims. A malformed value therefore funds successfully but can
+ * never be claimed, locking the funds until the sender withdraw delay
+ * (30 days) passes. Validate before any approve/send transaction:
+ * checkType 0 is an X screen name (exact match, no leading `@`),
+ * checkType 1 is a supported social platform name.
+ */
+export function validateSendForRedPacketParam(sendParam: SendForRedPacketParam): void {
+  if (sendParam.reType !== 0 && sendParam.reType !== 1) {
+    throw new Error(`Invalid reType: ${sendParam.reType}. Expected 0 (random) or 1 (average).`);
+  }
+  let number: bigint;
+  try {
+    number = BigInt(sendParam.number as any);
+  } catch {
+    throw new Error(`Invalid number: ${sendParam.number}. Expected a positive integer.`);
+  }
+  if (number <= BigInt(0)) {
+    throw new Error(`Invalid number: ${sendParam.number}. Expected a positive integer.`);
+  }
+  const { checkParams } = sendParam;
+  if (typeof checkParams !== 'string' || !/^0x(?:[0-9a-fA-F]{2})+$/.test(checkParams)) {
+    throw new Error(
+      'Invalid checkParams: expected ABI-encoded (uint32, string) hex, ' +
+      'e.g. ethers.utils.defaultAbiCoder.encode(["uint32", "string"], [1, "x"]).'
+    );
+  }
+  let checkType: number;
+  let params: string;
+  try {
+    [checkType, params] = ethers.utils.defaultAbiCoder.decode(['uint32', 'string'], checkParams);
+  } catch {
+    throw new Error(
+      'Invalid checkParams: could not decode as (uint32, string). ' +
+      'Encode it with ethers.utils.defaultAbiCoder.encode(["uint32", "string"], [checkType, params]).'
+    );
+  }
+  if (checkType === 0) {
+    if (!params || params.startsWith('@') || /\s/.test(params)) {
+      throw new Error(
+        `Invalid checkParams: checkType 0 expects an X screen name without "@" or whitespace, got "${params}".`
+      );
+    }
+  } else if (checkType === 1) {
+    if (!SUPPORTEDSOCIALPLATFORMS.includes(params)) {
+      throw new Error(
+        `Invalid checkParams: checkType 1 expects one of ${SUPPORTEDSOCIALPLATFORMS.join(', ')}, got "${params}".`
+      );
+    }
+  } else {
+    throw new Error(`Invalid checkParams: checkType must be 0 or 1, got ${checkType}.`);
+  }
+}
+
 class FundForRedPacket {
   private fundContract!: any;
   private provider!: ethers.providers.Web3Provider;
-  private formatProvider!: ethers.providers.Web3Provider;
   private chainId!: number;
   constructor() {
   }
@@ -38,8 +93,9 @@ class FundForRedPacket {
   async fundForRedPacket(tokenInfo: TokenInfo, sendParam: SendForRedPacketParam) {
     return new Promise(async (resolve, reject) => {
       try {
+        validateSendForRedPacketParam(sendParam);
         let decimals = 18
-        let params = []
+        let params: any[] = []
         if (tokenInfo.tokenType === 0) {
           await this.approveForRedPacket(tokenInfo, sendParam.amount)
           console.log('after approve in fund fn')
@@ -77,8 +133,9 @@ class FundForRedPacket {
   async onlyFundForRedPacket(tokenInfo: TokenInfo, sendParam: SendForRedPacketParam) {
     return new Promise(async (resolve, reject) => {
       try {
+        validateSendForRedPacketParam(sendParam);
         let decimals = 18
-        let params = []
+        let params: any[] = []
         if (tokenInfo.tokenType === 0) {
           const tokenContract = new Erc20Contract(this.provider, tokenInfo.tokenAddress);
           decimals = await tokenContract.decimals();
@@ -115,7 +172,7 @@ class FundForRedPacket {
   async withdrawForRedPacket(redPacketId: RedPacketId) {
     return new Promise(async (resolve, reject) => {
       try {
-        let params = [redPacketId]
+        let params: any[] = [redPacketId]
         if ([97, 56].includes(this.chainId)) {
           const gasPrice = await this.provider.getGasPrice();
           params.push({
@@ -156,7 +213,7 @@ class FundForRedPacket {
     return new Promise(async (resolve, reject) => {
       try {
         const claimFee = await this.fundContract.callMethod('claimFee', [])
-        let params = [redPacketId, attestation, { value: claimFee }]
+        let params: any[] = [redPacketId, attestation, { value: claimFee }]
         if ([97, 56].includes(this.chainId)) {
           const gasPrice = await this.provider.getGasPrice();
           params[2].gasPrice = gasPrice
