@@ -21,14 +21,33 @@ export function validateSendForRedPacketParam(sendParam: SendForRedPacketParam):
   if (sendParam.reType !== 0 && sendParam.reType !== 1) {
     throw new Error(`Invalid reType: ${sendParam.reType}. Expected 0 (random) or 1 (average).`);
   }
+  // `number` is a uint32 in the reSend ABI. BigInt() alone would coerce
+  // booleans/arrays (true -> 1, [10] -> 10) that ethers then cannot
+  // encode, and values above uint32 max only fail when encoding reSend
+  // -- after the ERC-20 approve has already been mined. Reject both
+  // here, before any transaction.
+  const rawNumber: unknown = sendParam.number;
   let number: bigint;
   try {
-    number = BigInt(sendParam.number as any);
+    if (typeof rawNumber === 'bigint') {
+      number = rawNumber;
+    } else if (typeof rawNumber === 'number' && Number.isInteger(rawNumber)) {
+      number = BigInt(rawNumber);
+    } else if (
+      typeof rawNumber === 'string' &&
+      /^(?:[0-9]+|0x[0-9a-fA-F]+)$/.test(rawNumber)
+    ) {
+      number = BigInt(rawNumber);
+    } else {
+      throw new Error('unsupported number type');
+    }
   } catch {
     throw new Error(`Invalid number: ${sendParam.number}. Expected a positive integer.`);
   }
-  if (number <= BigInt(0)) {
-    throw new Error(`Invalid number: ${sendParam.number}. Expected a positive integer.`);
+  if (number <= BigInt(0) || number > BigInt(4294967295)) {
+    throw new Error(
+      `Invalid number: ${sendParam.number}. Expected a positive integer no larger than 4294967295 (uint32).`
+    );
   }
   const { checkParams } = sendParam;
   if (typeof checkParams !== 'string' || !/^0x(?:[0-9a-fA-F]{2})+$/.test(checkParams)) {
@@ -47,10 +66,26 @@ export function validateSendForRedPacketParam(sendParam: SendForRedPacketParam):
       'Encode it with ethers.utils.defaultAbiCoder.encode(["uint32", "string"], [checkType, params]).'
     );
   }
+  // ethers' decoder is lenient where Solidity's abi.decode is not: it
+  // ignores trailing bytes and dirty high bits in the uint32 word, both
+  // of which make the claim-time decode revert. Require the canonical
+  // encoding a standard ABI encoder produces.
+  const canonical = ethers.utils.defaultAbiCoder.encode(
+    ['uint32', 'string'],
+    [checkType, params]
+  );
+  if (canonical.toLowerCase() !== checkParams.toLowerCase()) {
+    throw new Error(
+      'Invalid checkParams: expected the canonical ABI encoding of (uint32, string). ' +
+      'Encode it with ethers.utils.defaultAbiCoder.encode(["uint32", "string"], [checkType, params]).'
+    );
+  }
   if (checkType === 0) {
-    if (!params || params.startsWith('@') || /\s/.test(params)) {
+    // X screen names are 1-15 letters, digits or underscores; anything
+    // else can never exact-match a real screen_name at claim time.
+    if (!/^[A-Za-z0-9_]{1,15}$/.test(params)) {
       throw new Error(
-        `Invalid checkParams: checkType 0 expects an X screen name without "@" or whitespace, got "${params}".`
+        `Invalid checkParams: checkType 0 expects an X screen name (1-15 letters, digits or "_", no "@"), got "${params}".`
       );
     }
   } else if (checkType === 1) {
